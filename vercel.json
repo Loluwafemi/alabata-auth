@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "app/main.py",
+      "use": "@vercel/python",
+      "config": { "maxLambdaSize": "15mb" }
+    }
+  ],
+  "routes": [
+    { "src": "/(.*)", "dest": "app/main.py" }
+  ],
+  "crons": [
+    {
+      "path": "/api/v1/telegram/cleanup",
+      "schedule": "0 * * * *"
+    }
+  ]
+}

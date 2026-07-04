@@ -1,0 +1,72 @@
+### app/models/schemas.py
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+
+class ErrorResponse(BaseModel):
+    error: str
+    detail: str
+
+
+class CreateSessionRequest(BaseModel):
+    phone_number: str = Field(..., examples=["+2348012345678"])
+
+
+class CreateSessionResponse(BaseModel):
+    session_id: str
+    phone_masked: str
+    status: Literal["otp_sent"]
+
+
+class VerifyOTPRequest(BaseModel):
+    session_id: str
+    code: str
+
+
+class VerifyOTPResponse(BaseModel):
+    session_id: str
+    status: Literal["verified"]
+    expires_at: str
+
+
+class SessionInfo(BaseModel):
+    session_id: str
+    phone_masked: str
+    status: Literal["pending", "verified", "expired"]
+    created_at: str
+    expires_at: str
+
+
+class SessionListResponse(BaseModel):
+    sessions: list[SessionInfo]
+
+
+class CleanupResponse(BaseModel):
+    swept: int
+
+
+class WebhookEventPayload(BaseModel):
+    event_type: Literal[
+        "session.created",
+        "session.otp.sent",
+        "session.verified",
+        "session.expired",
+        "session.deleted",
+    ]
+    session_id: str
+    phone: str
+    timestamp: str
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class QRGenerateRequest(BaseModel):
+    url: str
+    size: int = Field(default=10, ge=1, le=40, description="Box size per module")
+    fill_color: str = "black"
+    back_color: str = "white"
+    error_correction: Literal["L", "M", "Q", "H"] = "M"
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok", "degraded"]
+    storage: Literal["ok", "unreachable"]
