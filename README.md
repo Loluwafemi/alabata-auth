@@ -40,4 +40,4 @@ pre-auth `StringSession` plus the `phone_code_hash` to Redis, and disconnects.
 string and hash — it never assumes the same process, let alone the same
 in-memory client object, handled both calls.
 
-## Project structure
+## Project structure# alabata-auth
