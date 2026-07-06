@@ -13,7 +13,7 @@
   "crons": [
     {
       "path": "/api/v1/telegram/cleanup",
-      "schedule": "0 * * * *"
+      "schedule": "0 0 * * *"
     }
   ]
 }
