@@ -7,7 +7,15 @@ from fastapi import Header, HTTPException, status
 from app.config import get_settings
 
 settings = get_settings()
-_fernet = Fernet(settings.session_encryption_key.encode())
+
+try:
+    _fernet = Fernet(settings.session_encryption_key.encode())
+except Exception as exc:  # invalid/missing Fernet key
+    raise ValueError(
+        "SESSION_ENCRYPTION_KEY is not a valid Fernet key. Generate one with:\n"
+        '  python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"\n'
+        "and set it in your .env file."
+    ) from exc
 
 
 def encrypt_session_string(raw: str) -> str:

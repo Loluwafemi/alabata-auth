@@ -1,2 +1,5 @@
-.env.example
 .venv
+.env
+.vscode
+.pytest_cache
+
