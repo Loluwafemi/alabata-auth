@@ -3,6 +3,7 @@ import logging
 
 import structlog
 from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -25,6 +26,18 @@ structlog.configure(
 logger = structlog.get_logger()
 
 app = FastAPI(title="Telegram Session Manager API", version="1.0.0")
+
+# Allows the alabata-realtors form pages to call this API directly from the
+# browser if needed. Server-to-server calls (Next.js API routes calling
+# this service) work regardless of CORS -- this only matters for
+# client-side fetches made straight from a browser tab.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins_list,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key", "X-Telegram-Bot-Api-Secret-Token"],
+)
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)

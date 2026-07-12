@@ -32,8 +32,12 @@ class VerifyOTPRequest(BaseModel):
 
 
 class VerifyOTPResponse(BaseModel):
+    """Returns everything a calling frontend needs to build its own session
+    state in one round trip -- no follow-up GET /sessions call required."""
+
     session_id: str
     status: Literal["verified"]
+    phone_masked: str
     expires_at: str
     session_token: str = Field(
         ..., description="Opaque verification token, returned once. Store it; it isn't retrievable again."

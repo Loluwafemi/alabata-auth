@@ -34,9 +34,19 @@ class Settings(BaseSettings):
     rate_limit_verify_otp: str = "10/minute"
     rate_limit_bot_webhook: str = "30/minute"
 
+    # CORS -- comma-separated list of origins allowed to call this API
+    # directly from the browser (e.g. the alabata-realtors form pages).
+    # Server-to-server calls (Next.js API routes calling this service) are
+    # unaffected by CORS and work regardless of this setting.
+    allowed_origins: str = "https://alabata-realtors.vercel.app"
+
     # Misc
     environment: str = "production"
     log_level: str = "INFO"
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
 
 
 @lru_cache

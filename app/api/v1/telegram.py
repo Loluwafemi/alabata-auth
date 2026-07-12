@@ -18,6 +18,7 @@ from app.models.schemas import (
 from app.services import telegram_service
 from app.services.telegram_service import TelegramServiceError
 from app.storage.session_store import SessionStore
+from app.utils.helpers import mask_phone
 
 router = APIRouter(prefix="/api/v1/telegram", tags=["telegram"], dependencies=[Depends(require_api_key)])
 
@@ -68,17 +69,28 @@ async def verify_otp_endpoint(
     except TelegramServiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    # complete_login already flipped this session to "verified" -- fetch it
+    # back once so the response is self-contained and callers (e.g. the
+    # alabata-realtors form) never need a follow-up request just to learn
+    # the phone number they already confirmed.
     record = await store.get(body.session_id)
     phone = record.get("phone_number", "") if record else ""
     emit_event(background_tasks, "session.verified", body.session_id, phone)
 
     return VerifyOTPResponse(
-        session_id=body.session_id, status="verified", expires_at=expires_at, session_token=session_token
+        session_id=body.session_id,
+        status="verified",
+        phone_masked=mask_phone(phone),
+        expires_at=expires_at,
+        session_token=session_token,
     )
 
 
 @router.get("/sessions", response_model=SessionListResponse)
 async def list_sessions(telegram_chat_id: int, store: SessionStore = Depends(get_store)):
+    """Lists all sessions for a chat. Still available for dashboard views
+    that need the full session list -- no longer required as part of the
+    verify-otp flow itself, see VerifyOTPResponse."""
     sessions = await telegram_service.list_sessions(store, str(telegram_chat_id))
     return SessionListResponse(sessions=[SessionInfo(**s) for s in sessions])
 
