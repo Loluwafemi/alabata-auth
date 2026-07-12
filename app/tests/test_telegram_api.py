@@ -7,6 +7,7 @@ from httpx import AsyncClient, ASGITransport
 from app.main import app
 
 API_KEY_HEADERS = {"X-API-Key": "test-secret-key"}
+VALID_BODY = {"phone_number": "+2348012345678", "telegram_chat_id": 999888777}
 
 
 @pytest.fixture(autouse=True)
@@ -19,9 +20,7 @@ def _patch_settings():
 async def test_create_session_requires_api_key():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post(
-            "/api/v1/telegram/create-session", json={"phone_number": "+2348012345678"}
-        )
+        response = await client.post("/api/v1/telegram/create-session", json=VALID_BODY)
     assert response.status_code == 401
 
 
@@ -29,20 +28,67 @@ async def test_create_session_requires_api_key():
 async def test_create_session_success():
     with patch(
         "app.api.v1.telegram.telegram_service.start_login",
-        new=AsyncMock(return_value=("sess_abc123", "+234***5678")),
-    ):
+        new=AsyncMock(return_value=("sess_abc123", "+234***5678", "482913")),
+    ), patch(
+        "app.api.v1.telegram.deliver_otp",
+        new=AsyncMock(),
+    ) as mock_deliver:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
-                "/api/v1/telegram/create-session",
-                json={"phone_number": "+2348012345678"},
-                headers=API_KEY_HEADERS,
+                "/api/v1/telegram/create-session", json=VALID_BODY, headers=API_KEY_HEADERS
             )
+
     assert response.status_code == 200
     body = response.json()
     assert body["session_id"] == "sess_abc123"
     assert body["phone_masked"] == "+234***5678"
     assert body["status"] == "otp_sent"
+    mock_deliver.assert_awaited_once_with(999888777, "482913")
+
+
+@pytest.mark.asyncio
+async def test_create_session_rolls_back_on_delivery_failure():
+    with patch(
+        "app.api.v1.telegram.telegram_service.start_login",
+        new=AsyncMock(return_value=("sess_abc123", "+234***5678", "482913")),
+    ), patch(
+        "app.api.v1.telegram.deliver_otp",
+        new=AsyncMock(side_effect=Exception("Forbidden: bot can't initiate conversation")),
+    ), patch(
+        "app.storage.session_store.SessionStore.delete_pending", new=AsyncMock()
+    ) as mock_delete:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/telegram/create-session", json=VALID_BODY, headers=API_KEY_HEADERS
+            )
+
+    assert response.status_code == 502
+    mock_delete.assert_awaited_once_with("sess_abc123")
+
+
+@pytest.mark.asyncio
+async def test_verify_otp_success():
+    with patch(
+        "app.api.v1.telegram.telegram_service.complete_login",
+        new=AsyncMock(return_value=("2026-08-01T00:00:00+00:00", "opaque-token-xyz")),
+    ), patch(
+        "app.storage.session_store.SessionStore.get",
+        new=AsyncMock(return_value={"phone_number": "+2348012345678"}),
+    ):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/telegram/verify-otp",
+                json={"session_id": "sess_abc123", "code": "482913"},
+                headers=API_KEY_HEADERS,
+            )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "verified"
+    assert body["session_token"] == "opaque-token-xyz"
 
 
 @pytest.mark.asyncio
@@ -51,13 +97,13 @@ async def test_verify_otp_invalid_session():
 
     with patch(
         "app.api.v1.telegram.telegram_service.complete_login",
-        new=AsyncMock(side_effect=TelegramServiceError("Session not found or already expired")),
+        new=AsyncMock(side_effect=TelegramServiceError("Incorrect code")),
     ):
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/telegram/verify-otp",
-                json={"session_id": "sess_missing", "code": "12345"},
+                json={"session_id": "sess_missing", "code": "00000"},
                 headers=API_KEY_HEADERS,
             )
     assert response.status_code == 400

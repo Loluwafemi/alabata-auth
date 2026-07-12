@@ -10,6 +10,14 @@ class ErrorResponse(BaseModel):
 
 class CreateSessionRequest(BaseModel):
     phone_number: str = Field(..., examples=["+2348012345678"])
+    telegram_chat_id: int = Field(
+        ...,
+        description=(
+            "The Telegram chat ID the OTP will be delivered to. The user must "
+            "already have started a conversation with the bot (Telegram forbids "
+            "bots from messaging users who haven't initiated contact first)."
+        ),
+    )
 
 
 class CreateSessionResponse(BaseModel):
@@ -27,6 +35,9 @@ class VerifyOTPResponse(BaseModel):
     session_id: str
     status: Literal["verified"]
     expires_at: str
+    session_token: str = Field(
+        ..., description="Opaque verification token, returned once. Store it; it isn't retrievable again."
+    )
 
 
 class SessionInfo(BaseModel):
@@ -61,7 +72,7 @@ class WebhookEventPayload(BaseModel):
 
 class QRGenerateRequest(BaseModel):
     url: str
-    size: int = Field(default=10, ge=1, le=40, description="Box size per module")
+    size: int = Field(default=10, ge=1, le=40)
     fill_color: str = "black"
     back_color: str = "white"
     error_correction: Literal["L", "M", "Q", "H"] = "M"

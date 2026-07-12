@@ -18,11 +18,12 @@ except Exception as exc:  # invalid/missing Fernet key
     ) from exc
 
 
-def encrypt_session_string(raw: str) -> str:
+def encrypt_secret(raw: str) -> str:
+    """Encrypts an opaque secret (e.g. the verified session_token) at rest."""
     return _fernet.encrypt(raw.encode()).decode()
 
 
-def decrypt_session_string(token: str) -> str:
+def decrypt_secret(token: str) -> str:
     return _fernet.decrypt(token.encode()).decode()
 
 
@@ -42,11 +43,7 @@ async def require_api_key(x_api_key: str = Header(default=None, alias="X-API-Key
 async def require_telegram_secret(
     x_telegram_bot_api_secret_token: str = Header(default=None),
 ) -> None:
-    """Validates Telegram's secret_token header set via setWebhook(secret_token=...).
-
-    This is the authenticity check for the /bot-webhook route in place of relying on
-    URL obscurity alone.
-    """
+    """Validates Telegram's secret_token header set via setWebhook(secret_token=...)."""
     if not x_telegram_bot_api_secret_token or not hmac.compare_digest(
         x_telegram_bot_api_secret_token, settings.telegram_webhook_secret
     ):
