@@ -1,12 +1,14 @@
 ### app/storage/session_store.py
 """Redis-backed session persistence with native TTL support.
 
-Session lifecycle now (no Telethon):
-1. save_pending: creates a session hash holding the OTP hash, TTL'd to the
-   OTP window (otp_ttl_minutes).
-2. increment_attempts / delete_pending: support wrong-code lockout.
-3. mark_verified: flips status, stores the encrypted session_token, drops
-   the otp_hash, extends TTL to session_expiry_days.
+New in this version: a phone_number -> telegram_chat_id lookup. This lets
+the REST create-session endpoint accept only a phone number -- it resolves
+the chat_id itself, rather than requiring the frontend to know and pass it.
+The mapping is written every time start_login succeeds (see
+telegram_service.py), whether the session was created via the bot or via
+REST, so it stays fresh from either path. It's also written directly by the
+bot's /link command for first-time website users who haven't verified
+through the bot yet.
 """
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -26,6 +28,10 @@ def _owner_key(owner_id: str) -> str:
     return f"owner_sessions:{owner_id}"
 
 
+def _phone_link_key(phone_number: str) -> str:
+    return f"phone_link:{phone_number}"
+
+
 class SessionStore:
     def __init__(self, redis: Redis):
         self.redis = redis
@@ -35,6 +41,17 @@ class SessionStore:
             return await self.redis.ping()
         except Exception:
             return False
+
+    # --- phone -> chat_id lookup ---
+
+    async def link_phone(self, phone_number: str, telegram_chat_id: str) -> None:
+        """No expiry -- this is a durable identity link, not session state."""
+        await self.redis.set(_phone_link_key(phone_number), telegram_chat_id)
+
+    async def get_chat_id_for_phone(self, phone_number: str) -> str | None:
+        return await self.redis.get(_phone_link_key(phone_number))
+
+    # --- sessions ---
 
     async def save_pending(
         self,
@@ -83,8 +100,6 @@ class SessionStore:
         return expires_at.isoformat()
 
     async def delete_pending(self, session_id: str) -> None:
-        """Removes a session outright -- used both for OTP-delivery rollback
-        and for wrong-code lockout."""
         record = await self.get(session_id)
         await self.redis.delete(_session_key(session_id))
         if record and record.get("owner_id"):

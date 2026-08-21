@@ -35,16 +35,23 @@ async def create_session(
     background_tasks: BackgroundTasks,
     store: SessionStore = Depends(get_store),
 ):
-    owner_id = str(body.telegram_chat_id)
+    telegram_chat_id = await store.get_chat_id_for_phone(body.phone_number)
+    if not telegram_chat_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                "This phone number hasn't been linked to a Telegram account yet. "
+                "Message the bot with /link <phone_number> first, then try again."
+            ),
+        )
+
     session_id, masked, code = await telegram_service.start_login(
-        store, owner_id=owner_id, phone_number=body.phone_number, telegram_chat_id=owner_id
+        store, owner_id=telegram_chat_id, phone_number=body.phone_number, telegram_chat_id=telegram_chat_id
     )
 
     try:
-        await deliver_otp(body.telegram_chat_id, code)
+        await deliver_otp(int(telegram_chat_id), code)
     except Exception as exc:  # noqa: BLE001
-        # Don't leave a pending session the user can never complete because
-        # delivery failed (e.g. they haven't started a chat with the bot).
         await store.delete_pending(session_id)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -69,18 +76,16 @@ async def verify_otp_endpoint(
     except TelegramServiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    # complete_login already flipped this session to "verified" -- fetch it
-    # back once so the response is self-contained and callers (e.g. the
-    # alabata-realtors form) never need a follow-up request just to learn
-    # the phone number they already confirmed.
     record = await store.get(body.session_id)
     phone = record.get("phone_number", "") if record else ""
+    telegram_chat_id = record.get("telegram_chat_id", "") if record else ""
     emit_event(background_tasks, "session.verified", body.session_id, phone)
 
     return VerifyOTPResponse(
         session_id=body.session_id,
         status="verified",
         phone_masked=mask_phone(phone),
+        telegram_chat_id=telegram_chat_id,
         expires_at=expires_at,
         session_token=session_token,
     )
@@ -88,9 +93,6 @@ async def verify_otp_endpoint(
 
 @router.get("/sessions", response_model=SessionListResponse)
 async def list_sessions(telegram_chat_id: int, store: SessionStore = Depends(get_store)):
-    """Lists all sessions for a chat. Still available for dashboard views
-    that need the full session list -- no longer required as part of the
-    verify-otp flow itself, see VerifyOTPResponse."""
     sessions = await telegram_service.list_sessions(store, str(telegram_chat_id))
     return SessionListResponse(sessions=[SessionInfo(**s) for s in sessions])
 

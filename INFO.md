@@ -43,7 +43,7 @@ curl -X POST "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
 curl -X POST "https://api.telegram.org/bot8609952815:AAFlUapJ6JpTCFLVofyLCDX3SULOQt2ldi4/setWebhook" \
   -H "Content-Type: application/json" \
   -d '{
-        "url": "https://alabata-realtors.vercel.app/api/webhooks/telegram-sessions",
+        "url": "https://alabata-auth.vercel.app/api/v1/telegram/bot-webhook",
         "secret_token": "CvDQKiM3iBYPWj18T-pSoVfq89TKFa5KxZqDGn2GZis"
       }'
 ```

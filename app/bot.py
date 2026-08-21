@@ -1,10 +1,12 @@
 ### app/bot.py
 """aiogram v3 bot, driven entirely by Telegram webhooks. No polling.
 
-The bot is now the OTP *delivery channel*, not a Telethon login proxy:
-- Bot-command path: the OTP is sent as a direct reply in the same handler.
-- REST path: the OTP is sent proactively via bot.send_message, which
-  requires the user to have already started a chat with the bot.
+New: /link <phone_number> lets a user register their phone number against
+this chat *without* creating a session or sending an OTP -- this is what
+makes the website's phone-only login possible for someone who has never
+run /createsession in the bot before. /createsession (and REST
+create-session, once a link exists) also refresh this same mapping, so
+returning users don't need to /link again.
 """
 import asyncio
 
@@ -19,7 +21,7 @@ from app.services import telegram_service
 from app.services.telegram_service import TelegramServiceError
 from app.services.webhook_service import dispatch_webhook
 from app.storage.session_store import SessionStore
-from app.utils.helpers import iso_now
+from app.utils.helpers import iso_now, mask_phone
 
 settings = get_settings()
 
@@ -38,10 +40,6 @@ def format_otp_message(code: str) -> str:
 
 
 async def deliver_otp(chat_id: int, code: str) -> None:
-    """Proactively sends the OTP as a bot message. Requires the user to have
-    already started a chat with the bot -- Telegram forbids bots from
-    initiating conversation. This is why REST-initiated sessions require a
-    telegram_chat_id the caller must already know from a prior /start."""
     await bot.send_message(chat_id=chat_id, text=format_otp_message(code))
 
 
@@ -54,6 +52,28 @@ async def _dispatch_bot_event(event_type: str, session_id: str, phone_number: st
             timestamp=iso_now(),
             data={"source": "bot"},
         )
+    )
+
+
+@router.message(Command("link"))
+async def cmd_link(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) != 2:
+        await message.reply(
+            "Usage: /link <phone_number>\n"
+            "This lets you log in on the website using just your phone number."
+        )
+        return
+
+    phone_number = parts[1].strip()
+    chat_id = str(message.chat.id)
+
+    store = _store()
+    await store.link_phone(phone_number, chat_id)
+
+    await message.reply(
+        f"Linked {mask_phone(phone_number)} to this Telegram account. "
+        "You can now request a code from the website using this number."
     )
 
 
