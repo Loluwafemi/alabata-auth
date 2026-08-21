@@ -32,9 +32,6 @@ class VerifyOTPRequest(BaseModel):
 
 
 class VerifyOTPResponse(BaseModel):
-    """Returns everything a calling frontend needs to build its own session
-    state in one round trip -- no follow-up GET /sessions call required."""
-
     session_id: str
     status: Literal["verified"]
     phone_masked: str
@@ -72,14 +69,6 @@ class WebhookEventPayload(BaseModel):
     phone: str
     timestamp: str
     data: dict[str, Any] = Field(default_factory=dict)
-
-
-class QRGenerateRequest(BaseModel):
-    url: str
-    size: int = Field(default=10, ge=1, le=40)
-    fill_color: str = "black"
-    back_color: str = "white"
-    error_correction: Literal["L", "M", "Q", "H"] = "M"
 
 
 class HealthResponse(BaseModel):

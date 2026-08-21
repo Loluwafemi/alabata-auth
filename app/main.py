@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-from app.api.v1 import bot_webhook, qr, telegram
+from app.api.v1 import bot_webhook, telegram
 from app.config import get_settings
 from app.core.dependencies import get_redis, limiter
 from app.models.schemas import ErrorResponse, HealthResponse
@@ -44,7 +44,6 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.include_router(telegram.router)
 app.include_router(bot_webhook.router)
-app.include_router(qr.router)
 
 
 @app.exception_handler(Exception)

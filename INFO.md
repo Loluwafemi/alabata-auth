@@ -37,6 +37,19 @@ curl -X POST "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
         "secret_token": "'"$TELEGRAM_WEBHOOK_SECRET"'"
       }'
 ```
+## Use
+
+```bash
+curl -X POST "https://api.telegram.org/bot8609952815:AAFlUapJ6JpTCFLVofyLCDX3SULOQt2ldi4/setWebhook" \
+  -H "Content-Type: application/json" \
+  -d '{
+        "url": "https://alabata-realtors.vercel.app/api/webhooks/telegram-sessions",
+        "secret_token": "CvDQKiM3iBYPWj18T-pSoVfq89TKFa5KxZqDGn2GZis"
+      }'
+```
+
+
+
 
 Telegram will echo this secret back on `X-Telegram-Bot-Api-Secret-Token` on
 every update; `require_telegram_secret` rejects anything that doesn't match.
